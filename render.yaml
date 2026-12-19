@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: bestie
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: BESTIE_ADMIN_PASSWORD
+        value: santanuadmin
+      - key: BESTIE_UPI_ID
+        sync: false

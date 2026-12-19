@@ -1,0 +1,154 @@
+import type {
+  AccessCode,
+  ChatMessage,
+  GreetingResponse,
+  LanguageMode,
+  PersonaCard,
+  PublicConfig,
+  TurnResponse,
+  Validity,
+} from '../../shared/types';
+import { getAccessCode, getUserKey } from './session';
+
+async function jsonOrThrow<T>(res: Response): Promise<T> {
+  if (!res.ok) {
+    let message = `Request failed (${res.status})`;
+    try {
+      const body = await res.json();
+      if (body?.error) message = body.error;
+    } catch {
+      /* ignore */
+    }
+    throw new Error(message);
+  }
+  return res.json() as Promise<T>;
+}
+
+function appHeaders(): Record<string, string> {
+  const headers: Record<string, string> = {};
+  const code = getAccessCode();
+  const key = getUserKey();
+  if (code) headers['x-access-code'] = code;
+  if (key) headers['x-user-gemini-key'] = key;
+  return headers;
+}
+
+function adminHeaders(password: string): Record<string, string> {
+  return { 'x-admin-password': password };
+}
+
+export async function fetchPublicConfig(): Promise<PublicConfig> {
+  return jsonOrThrow<PublicConfig>(await fetch('/api/public/config'));
+}
+
+export async function verifyAccess(code: string): Promise<{ ok: boolean; code: string }> {
+  return jsonOrThrow<{ ok: boolean; code: string }>(
+    await fetch('/api/public/verify', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code }),
+    }),
+  );
+}
+
+export async function fetchPersonas(): Promise<PersonaCard[]> {
+  return jsonOrThrow<PersonaCard[]>(await fetch('/api/personas', { headers: appHeaders() }));
+}
+
+export async function fetchGreeting(persona: string, mode: LanguageMode): Promise<GreetingResponse> {
+  return jsonOrThrow<GreetingResponse>(
+    await fetch(`/api/greeting?persona=${encodeURIComponent(persona)}&mode=${mode}`, { headers: appHeaders() }),
+  );
+}
+
+export async function fetchSpeech(text: string, mode: LanguageMode): Promise<Blob> {
+  const res = await fetch('/api/speak', {
+    method: 'POST',
+    headers: { ...appHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text, mode }),
+  });
+  if (!res.ok) {
+    let message = `Speech failed (${res.status})`;
+    try {
+      const body = await res.json();
+      if (body?.error) message = body.error;
+    } catch {
+      /* ignore */
+    }
+    throw new Error(message);
+  }
+  return res.blob();
+}
+
+export async function submitTurn(params: {
+  persona: string;
+  mode: LanguageMode;
+  history: ChatMessage[];
+  text?: string;
+  imageDataUrl?: string;
+  audio?: Blob;
+}): Promise<TurnResponse> {
+  const form = new FormData();
+  form.append('persona', params.persona);
+  form.append('mode', params.mode);
+  form.append('history', JSON.stringify(params.history));
+  if (params.text) form.append('text', params.text);
+  if (params.imageDataUrl) form.append('imageDataUrl', params.imageDataUrl);
+  if (params.audio) form.append('audio', params.audio, 'recording.webm');
+
+  return jsonOrThrow<TurnResponse>(await fetch('/api/turn', { method: 'POST', headers: appHeaders(), body: form }));
+}
+
+export async function adminFetchConfig(password: string): Promise<PublicConfig> {
+  return jsonOrThrow<PublicConfig>(await fetch('/api/admin/config', { headers: adminHeaders(password) }));
+}
+
+export async function adminUpdateConfig(
+  password: string,
+  price: number,
+  upiId: string,
+): Promise<PublicConfig> {
+  return jsonOrThrow<PublicConfig>(
+    await fetch('/api/admin/config', {
+      method: 'PUT',
+      headers: { ...adminHeaders(password), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ price, upiId }),
+    }),
+  );
+}
+
+export async function adminFetchCodes(password: string): Promise<AccessCode[]> {
+  return jsonOrThrow<AccessCode[]>(await fetch('/api/admin/codes', { headers: adminHeaders(password) }));
+}
+
+export async function adminGenerateCode(
+  password: string,
+  validity: Validity,
+  paid: boolean,
+): Promise<AccessCode> {
+  return jsonOrThrow<AccessCode>(
+    await fetch('/api/admin/codes', {
+      method: 'POST',
+      headers: { ...adminHeaders(password), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ validity, paid }),
+    }),
+  );
+}
+
+export async function adminSetBlocked(password: string, id: string, blocked: boolean): Promise<AccessCode> {
+  return jsonOrThrow<AccessCode>(
+    await fetch(`/api/admin/codes/${encodeURIComponent(id)}/${blocked ? 'block' : 'unblock'}`, {
+      method: 'POST',
+      headers: adminHeaders(password),
+    }),
+  );
+}
+
+export async function adminDeleteCode(password: string, id: string): Promise<{ ok: boolean }> {
+  return jsonOrThrow<{ ok: boolean }>(
+    await fetch(`/api/admin/codes/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers: adminHeaders(password),
+    }),
+  );
+}
