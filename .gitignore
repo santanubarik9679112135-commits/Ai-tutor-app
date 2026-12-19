@@ -1,7 +1,7 @@
 node_modules/
 dist/
-.tmp/
-data/
+/.tmp/
+/data/
 .env
 .env.*
 !.env.example

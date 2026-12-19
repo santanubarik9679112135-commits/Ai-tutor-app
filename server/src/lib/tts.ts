@@ -1,5 +1,5 @@
 import * as googleTTS from 'google-tts-api';
-import type { LanguageMode } from '../../../shared/types';
+import type { LanguageMode } from '../../../shared/types.js';
 
 type TtsLang = 'bn' | 'en' | 'hi';
 

@@ -1,4 +1,4 @@
-# Bestie — Architecture
+# Smart AI Tutor — Architecture
 
 A voice-first **AI companion**. On the home screen the user picks a persona
 (**Suprabha**, **Santanu**, **Manindra**, or **AI Tutor**), then chats by voice or
@@ -353,7 +353,7 @@ BESTIE_UPI_ID=your-upi-id@upi
 ```
 
 Copy `.env.example` to `.env`; `.env` is gitignored and never uploaded.
-Bestie needs no Gemini TTS env vars; `google-tts-api` is free and needs no key.
+Smart AI Tutor needs no Gemini TTS env vars; `google-tts-api` is free and needs no key.
 
 ---
 

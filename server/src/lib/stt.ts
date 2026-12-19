@@ -1,4 +1,4 @@
-import { chatCompletion, sttModel } from './gemini';
+import { chatCompletion, sttModel } from './gemini.js';
 
 const STT_PROMPT =
   'Transcribe the speech in this audio exactly as spoken. ' +

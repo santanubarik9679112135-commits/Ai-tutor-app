@@ -1,6 +1,6 @@
-import { chatCompletion, chatModel, inlineData, type Content, type Part } from './gemini';
-import type { LanguageMode, ChatMessage } from '../../../shared/types';
-import type { Persona } from '../data/personas';
+import { chatCompletion, chatModel, inlineData, type Content, type Part } from './gemini.js';
+import type { LanguageMode, ChatMessage } from '../../../shared/types.js';
+import type { Persona } from '../data/personas.js';
 
 const SHARED_RULES = (name: string) =>
   `You are ${name}, talking with the user by voice. ` +

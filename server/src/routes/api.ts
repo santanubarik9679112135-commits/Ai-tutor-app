@@ -7,10 +7,10 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import ffmpegPath from 'ffmpeg-static';
-import { getPersona, personaCards } from '../data/personas';
-import { transcribe } from '../lib/stt';
-import { generateReply } from '../lib/chat';
-import { synthesize } from '../lib/tts';
+import { getPersona, personaCards } from '../data/personas.js';
+import { transcribe } from '../lib/stt.js';
+import { generateReply } from '../lib/chat.js';
+import { synthesize } from '../lib/tts.js';
 import {
   checkCode,
   deleteCode,
@@ -20,8 +20,8 @@ import {
   publicConfig,
   setBlocked,
   updateConfig,
-} from '../lib/store';
-import type { ChatMessage, LanguageMode } from '../../../shared/types';
+} from '../lib/store.js';
+import type { ChatMessage, LanguageMode } from '../../../shared/types.js';
 
 const execFileAsync = promisify(execFile);
 const upload = multer({

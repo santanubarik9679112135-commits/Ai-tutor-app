@@ -35,7 +35,7 @@ export default function LockScreen({
   return (
     <main className="page lock">
       <section className="lock-card">
-        <h1>Bestie</h1>
+        <h1>Smart AI Tutor</h1>
         <p className="muted">Private access — enter your access code to continue.</p>
 
         <div className="price-box">

@@ -4,7 +4,7 @@ import express from 'express';
 import cors from 'cors';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { apiRouter } from './routes/api';
+import { apiRouter } from './routes/api.js';
 
 // Load this app's .env (GEMINI_API_KEY) so the folder is standalone.
 dotenv.config({ path: fileURLToPath(new URL('../../.env', import.meta.url)) });
@@ -28,5 +28,5 @@ if (existsSync(clientDist)) {
 
 const port = Number(process.env.RENDER ? process.env.PORT || 10000 : process.env.BESTIE_PORT || 3100);
 app.listen(port, () => {
-  console.log(`Bestie server listening on http://localhost:${port}`);
+  console.log(`Smart AI Tutor server listening on http://localhost:${port}`);
 });
