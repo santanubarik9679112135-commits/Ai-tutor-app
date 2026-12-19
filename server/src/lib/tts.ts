@@ -1,10 +1,40 @@
 import * as googleTTS from 'google-tts-api';
+import ffmpegPath from 'ffmpeg-static';
+import { execFile } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
 import type { LanguageMode } from '../../../shared/types.js';
 
 type TtsLang = 'bn' | 'en' | 'hi';
 
+const execFileAsync = promisify(execFile);
+const BENGALI_RATE = 1.25;
 const cache = new Map<string, Buffer>();
 const MAX_CACHE_ENTRIES = 100;
+
+async function speedUpMp3(input: Buffer, rate: number): Promise<Buffer> {
+  if (!ffmpegPath) return input;
+  const dir = await mkdtemp(join(tmpdir(), `smart-ai-tutor-tts-${randomUUID()}-`));
+  const source = join(dir, 'source.mp3');
+  const target = join(dir, 'speed.mp3');
+  try {
+    await writeFile(source, input);
+    await execFileAsync(
+      ffmpegPath,
+      ['-y', '-i', source, '-filter:a', `atempo=${rate}`, '-codec:a', 'libmp3lame', '-q:a', '4', target],
+      { maxBuffer: 8 * 1024 * 1024 },
+    );
+    return await readFile(target);
+  } catch (err) {
+    console.warn('ffmpeg speed-up failed, using normal speed audio:', err);
+    return input;
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
 
 function langForMode(mode: LanguageMode): TtsLang {
   if (mode === 'bengali') return 'bn';
@@ -66,7 +96,10 @@ export async function synthesize(text: string, mode: LanguageMode): Promise<Buff
       slow: false,
       timeout: 15000,
     });
-    for (const part of parts) chunks.push(Buffer.from(part.base64, 'base64'));
+    for (const part of parts) {
+      const audio = Buffer.from(part.base64, 'base64');
+      chunks.push(segment.lang === 'bn' ? await speedUpMp3(audio, BENGALI_RATE) : audio);
+    }
   }
 
   if (!chunks.length) throw new Error('TTS returned no audio');

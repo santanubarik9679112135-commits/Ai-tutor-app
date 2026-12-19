@@ -18,12 +18,12 @@ const MODE_RULES: Record<LanguageMode, string> = {
     'Read and explain pictures, diagrams and questions in Bengali script.',
   banglish:
     'CRITICAL BANGLISH MODE RULE: reply in the OPPOSITE language of the user. ' +
+    'Reply ONCE only. Never repeat, restate or translate your answer into a second language. ' +
+    'Never add parenthetical translations or explanations in the other language. ' +
     'Detect the language of the user message before answering. ' +
-    'If the user speaks or writes Bengali (Bengali script OR Romanized Banglish), your ENTIRE main reply MUST be in clear English; never answer in Bengali. ' +
-    'You may add a brief Bengali-script explanation in parentheses only when helpful. ' +
-    'If the user speaks or writes English, your ENTIRE main reply MUST be in clear Bengali script; never answer in English. ' +
-    'You may add a brief English explanation in parentheses only when helpful. ' +
-    'The main reply must be in exactly one language, the opposite of the user language, never a mix. ' +
+    'If the user speaks or writes Bengali (Bengali script OR Romanized Banglish), your ONLY reply MUST be in clear English; use no Bengali script and no Banglish. ' +
+    'If the user speaks or writes English, your ONLY reply MUST be in clear Bengali script; use no English. ' +
+    'The entire reply must be in exactly one language: English for Bengali/Banglish input, Bengali script for English input. ' +
     UNDERSTAND +
     'Read and explain pictures in that opposite reply language.',
   english:
