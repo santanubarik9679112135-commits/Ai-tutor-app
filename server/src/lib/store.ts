@@ -2,8 +2,9 @@ import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { ReferralSubmission, Validity } from '../../../shared/types.js';
 
-export type Validity = '1d' | '7d' | '30d' | 'lifetime';
+export type { Validity, ReferralSubmission };
 
 export type AccessCode = {
   id: string;
@@ -21,6 +22,7 @@ export type StoreData = {
   upiId: string;
   validity: Validity;
   codes: AccessCode[];
+  referrals: ReferralSubmission[];
 };
 
 const FILE = process.env.BESTIE_DATA_FILE
@@ -33,6 +35,7 @@ const DEFAULT_STORE: StoreData = {
   upiId: process.env.BESTIE_UPI_ID || 'santanubarik@ybl',
   validity: '7d',
   codes: [],
+  referrals: [],
 };
 
 let queue: Promise<unknown> = Promise.resolve();
@@ -49,9 +52,10 @@ async function load(): Promise<StoreData> {
           ? parsed.validity
           : DEFAULT_STORE.validity,
       codes: Array.isArray(parsed.codes) ? (parsed.codes as AccessCode[]) : [],
+      referrals: Array.isArray(parsed.referrals) ? (parsed.referrals as ReferralSubmission[]) : [],
     };
   } catch {
-    return { ...DEFAULT_STORE, codes: [] };
+    return { ...DEFAULT_STORE, codes: [], referrals: [] };
   }
 }
 
@@ -200,6 +204,94 @@ export async function grantFreeAccessCode(): Promise<AccessCode> {
   });
 }
 
+export async function submitReferral(input: {
+  name: string;
+  contact: string;
+  referralCode: string;
+  deviceId?: string;
+  userAgent?: string;
+}): Promise<{ status: 'trial' | 'pending'; message: string; code: string }> {
+  const name = String(input.name || '').trim();
+  const contact = String(input.contact || '').trim();
+  const referralCode = String(input.referralCode || '').trim().toUpperCase();
+  const deviceId = String(input.deviceId || 'device-' + randomBytes(4).toString('hex')).trim();
+  const userAgent = String(input.userAgent || '').trim();
+
+  if (!name) throw new Error('Please enter your name');
+  if (!contact) throw new Error('Please enter your phone or email');
+  if (!referralCode) throw new Error('Please enter a referral code');
+
+  return mutate((data) => {
+    const validCode = data.codes.find((c) => c.code.toUpperCase() === referralCode);
+    if (!validCode) {
+      throw new Error('Invalid referral code');
+    }
+
+    let existing = data.referrals.find((r) => r.deviceId === deviceId && r.referralCode === referralCode);
+    if (existing) {
+      existing.lastActiveAt = new Date().toISOString();
+      if (existing.status === 'approved' || (existing.status === 'trial' && (!existing.expiresAt || Date.parse(existing.expiresAt) > Date.now()))) {
+        return { status: 'trial', message: 'Access active', code: referralCode };
+      }
+      if (existing.status === 'pending') {
+        return { status: 'pending', message: 'Pending Admin Approval', code: referralCode };
+      }
+    }
+
+    const otherDevices = data.referrals.filter((r) => r.referralCode === referralCode && r.status !== 'rejected' && r.status !== 'revoked');
+    const isFirstDevice = otherDevices.length === 0;
+
+    const status = isFirstDevice ? 'trial' : 'pending';
+    const expiresAt = isFirstDevice ? new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() : null;
+
+    const submission: ReferralSubmission = {
+      id: randomBytes(6).toString('hex'),
+      name,
+      contact,
+      referralCode,
+      deviceId,
+      status,
+      createdAt: new Date().toISOString(),
+      expiresAt,
+      lastActiveAt: new Date().toISOString(),
+      userAgent,
+    };
+
+    data.referrals.unshift(submission);
+
+    if (isFirstDevice) {
+      return { status: 'trial', message: 'Immediate 24-hour trial granted!', code: referralCode };
+    } else {
+      return { status: 'pending', message: 'Submitted! Reshared device is pending admin approval.', code: referralCode };
+    }
+  });
+}
+
+export async function listReferrals(): Promise<ReferralSubmission[]> {
+  return (await load()).referrals;
+}
+
+export async function updateReferralStatus(id: string, status: 'approved' | 'rejected' | 'revoked'): Promise<ReferralSubmission | null> {
+  return mutate((data) => {
+    const ref = data.referrals.find((r) => r.id === id);
+    if (!ref) return null;
+    ref.status = status;
+    if (status === 'approved') {
+      ref.expiresAt = daysFromNow(30); // 30 days full approval
+    }
+    return ref;
+  });
+}
+
+export async function deleteReferral(id: string): Promise<boolean> {
+  return mutate((data) => {
+    const idx = data.referrals.findIndex((r) => r.id === id);
+    if (idx < 0) return false;
+    data.referrals.splice(idx, 1);
+    return true;
+  });
+}
+
 export async function listCodes(): Promise<AccessCode[]> {
   return (await load()).codes;
 }
@@ -231,17 +323,35 @@ export function codeStatus(code: AccessCode): 'active' | 'blocked' | 'expired' {
 export async function checkCode(raw: string): Promise<{ ok: boolean; reason?: string; code?: string }> {
   const value = raw.trim().toUpperCase();
   if (!value) return { ok: false, reason: 'Enter an access code' };
-  const code = (await load()).codes.find((c) => c.code.toUpperCase() === value);
-  if (!code) return { ok: false, reason: 'Invalid access code or UTR' };
-  const status = codeStatus(code);
-  if (status === 'blocked') return { ok: false, reason: 'This access code / UTR is blocked' };
-  if (status === 'expired') return { ok: false, reason: 'This access code / UTR has expired' };
-  return { ok: true, code: code.code };
+
+  const store = await load();
+  const code = store.codes.find((c) => c.code.toUpperCase() === value);
+  if (code) {
+    const status = codeStatus(code);
+    if (status === 'blocked') return { ok: false, reason: 'This access code / UTR is blocked' };
+    if (status === 'expired') return { ok: false, reason: 'This access code / UTR has expired' };
+    return { ok: true, code: code.code };
+  }
+
+  const referral = store.referrals.find((r) => r.referralCode === value && (r.status === 'approved' || r.status === 'trial'));
+  if (referral) {
+    if (referral.status === 'revoked' || referral.status === 'rejected') {
+      return { ok: false, reason: 'Referral access was revoked or rejected' };
+    }
+    if (referral.expiresAt && Date.parse(referral.expiresAt) <= Date.now()) {
+      return { ok: false, reason: 'Your 24-hour trial has expired. Please upgrade or get admin approval.' };
+    }
+    return { ok: true, code: referral.referralCode };
+  }
+
+  return { ok: false, reason: 'Invalid access code or referral code' };
 }
 
 export async function markUsed(raw: string): Promise<void> {
   await mutate((data) => {
     const code = data.codes.find((c) => c.code.toUpperCase() === raw.trim().toUpperCase());
     if (code) code.lastUsedAt = new Date().toISOString();
+    const ref = data.referrals.find((r) => r.referralCode.toUpperCase() === raw.trim().toUpperCase());
+    if (ref) ref.lastActiveAt = new Date().toISOString();
   });
 }

@@ -5,6 +5,7 @@ import type {
   LanguageMode,
   PersonaCard,
   PublicConfig,
+  ReferralSubmission,
   TurnResponse,
   Validity,
 } from '../../shared/types';
@@ -66,6 +67,20 @@ export async function submitUtrNumber(utr: string): Promise<{ ok: boolean; code:
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ utr }),
+    }),
+  );
+}
+
+export async function submitReferral(params: {
+  name: string;
+  contact: string;
+  referralCode: string;
+}): Promise<{ status: 'trial' | 'pending'; message: string; code: string }> {
+  return jsonOrThrow<{ status: 'trial' | 'pending'; message: string; code: string }>(
+    await fetch('/api/public/submit-referral', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params),
     }),
   );
 }
@@ -165,6 +180,33 @@ export async function adminSetBlocked(password: string, id: string, blocked: boo
 export async function adminDeleteCode(password: string, id: string): Promise<{ ok: boolean }> {
   return jsonOrThrow<{ ok: boolean }>(
     await fetch(`/api/admin/codes/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers: adminHeaders(password),
+    }),
+  );
+}
+
+export async function adminFetchReferrals(password: string): Promise<ReferralSubmission[]> {
+  return jsonOrThrow<ReferralSubmission[]>(await fetch('/api/admin/referrals', { headers: adminHeaders(password) }));
+}
+
+export async function adminUpdateReferralStatus(
+  password: string,
+  id: string,
+  status: 'approved' | 'rejected' | 'revoked',
+): Promise<ReferralSubmission> {
+  return jsonOrThrow<ReferralSubmission>(
+    await fetch(`/api/admin/referrals/${encodeURIComponent(id)}/status`, {
+      method: 'POST',
+      headers: { ...adminHeaders(password), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status }),
+    }),
+  );
+}
+
+export async function adminDeleteReferral(password: string, id: string): Promise<{ ok: boolean }> {
+  return jsonOrThrow<{ ok: boolean }>(
+    await fetch(`/api/admin/referrals/${encodeURIComponent(id)}`, {
       method: 'DELETE',
       headers: adminHeaders(password),
     }),

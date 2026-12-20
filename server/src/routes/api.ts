@@ -5,14 +5,18 @@ import { synthesize } from '../lib/tts.js';
 import {
   checkCode,
   deleteCode,
+  deleteReferral,
   generateCode,
   grantFreeAccessCode,
   listCodes,
+  listReferrals,
   markUsed,
   publicConfig,
   setBlocked,
+  submitReferral,
   submitUtr,
   updateConfig,
+  updateReferralStatus,
 } from '../lib/store.js';
 import type { ChatMessage, LanguageMode } from '../../../shared/types.js';
 
@@ -111,6 +115,21 @@ apiRouter.post('/public/submit-utr', async (req, res) => {
   }
 });
 
+apiRouter.post('/public/submit-referral', async (req, res) => {
+  try {
+    const { name, contact, referralCode } = req.body || {};
+    let deviceId = req.header('x-device-id');
+    if (!deviceId) {
+      deviceId = 'dev-' + Math.random().toString(36).slice(2, 10);
+    }
+    const userAgent = req.header('user-agent') || '';
+    const result = await submitReferral({ name, contact, referralCode, deviceId, userAgent });
+    res.json(result);
+  } catch (err: any) {
+    res.status(400).json({ error: err?.message || 'Could not submit referral' });
+  }
+});
+
 apiRouter.get('/admin/config', requireAdmin, async (_req, res) => {
   try {
     res.json(await publicConfig());
@@ -179,6 +198,45 @@ apiRouter.delete('/admin/codes/:id', requireAdmin, async (req, res) => {
     res.json({ ok: true });
   } catch (err: any) {
     res.status(500).json({ error: err?.message || 'Could not delete code' });
+  }
+});
+
+apiRouter.get('/admin/referrals', requireAdmin, async (_req, res) => {
+  try {
+    res.json(await listReferrals());
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || 'Could not load referrals' });
+  }
+});
+
+apiRouter.post('/admin/referrals/:id/status', requireAdmin, async (req, res) => {
+  try {
+    const status = req.body?.status;
+    if (status !== 'approved' && status !== 'rejected' && status !== 'revoked') {
+      res.status(400).json({ error: 'Invalid status' });
+      return;
+    }
+    const updated = await updateReferralStatus(req.params.id, status);
+    if (!updated) {
+      res.status(404).json({ error: 'Referral not found' });
+      return;
+    }
+    res.json(updated);
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || 'Could not update referral status' });
+  }
+});
+
+apiRouter.delete('/admin/referrals/:id', requireAdmin, async (req, res) => {
+  try {
+    const deleted = await deleteReferral(req.params.id);
+    if (!deleted) {
+      res.status(404).json({ error: 'Referral not found' });
+      return;
+    }
+    res.json({ ok: true });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || 'Could not delete referral' });
   }
 });
 

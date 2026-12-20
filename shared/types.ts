@@ -20,6 +20,19 @@ export type AccessCode = {
   lastUsedAt: string | null;
 };
 
+export type ReferralSubmission = {
+  id: string;
+  name: string;
+  contact: string;
+  referralCode: string;
+  deviceId: string;
+  status: 'trial' | 'pending' | 'approved' | 'rejected' | 'revoked';
+  createdAt: string;
+  expiresAt: string | null;
+  lastActiveAt: string | null;
+  userAgent: string;
+};
+
 export type PersonaCard = {
   id: string;
   name: string;

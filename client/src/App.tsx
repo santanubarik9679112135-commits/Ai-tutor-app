@@ -6,6 +6,7 @@ import Home from './pages/Home';
 import Chat from './pages/Chat';
 import Admin from './pages/Admin';
 import LockScreen from './components/LockScreen';
+import SplashIntro from './components/SplashIntro';
 
 function ProtectedApp() {
   const [config, setConfig] = useState<PublicConfig | null>(null);
@@ -74,6 +75,13 @@ function ProtectedApp() {
 }
 
 export default function App() {
+  const [showSplash, setShowSplash] = useState(true);
+
   if (window.location.pathname.startsWith('/admin')) return <Admin />;
+
+  if (showSplash) {
+    return <SplashIntro onFinish={() => setShowSplash(false)} />;
+  }
+
   return <ProtectedApp />;
 }

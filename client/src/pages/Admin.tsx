@@ -1,12 +1,15 @@
 import { useState, type FormEvent } from 'react';
-import type { AccessCode, PublicConfig, Validity } from '../../../shared/types';
+import type { AccessCode, PublicConfig, ReferralSubmission, Validity } from '../../../shared/types';
 import {
   adminDeleteCode,
+  adminDeleteReferral,
   adminFetchCodes,
   adminFetchConfig,
+  adminFetchReferrals,
   adminGenerateCode,
   adminSetBlocked,
   adminUpdateConfig,
+  adminUpdateReferralStatus,
 } from '../api';
 
 const VALIDITIES: { value: Validity; label: string }[] = [
@@ -30,6 +33,7 @@ export default function Admin() {
   const [upiId, setUpiId] = useState('');
   const [validity, setValidity] = useState<Validity>('7d');
   const [codes, setCodes] = useState<AccessCode[]>([]);
+  const [referrals, setReferrals] = useState<ReferralSubmission[]>([]);
   const [genValidity, setGenValidity] = useState<Validity>('30d');
   const [paid, setPaid] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -37,15 +41,17 @@ export default function Admin() {
   const [busy, setBusy] = useState(false);
 
   async function load() {
-    const [nextConfig, nextCodes] = await Promise.all([
+    const [nextConfig, nextCodes, nextReferrals] = await Promise.all([
       adminFetchConfig(password),
       adminFetchCodes(password),
+      adminFetchReferrals(password),
     ]);
     setConfig(nextConfig);
     setPrice(String(nextConfig.price));
     setUpiId(nextConfig.upiId);
     setValidity(nextConfig.validity || '7d');
     setCodes(nextCodes);
+    setReferrals(nextReferrals);
   }
 
   async function login(event: FormEvent) {
@@ -116,6 +122,34 @@ export default function Admin() {
       setCodes((prev) => prev.filter((c) => c.id !== code.id));
     } catch (e: any) {
       setError(e?.message || 'Could not delete code');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function updateRefStatus(id: string, status: 'approved' | 'rejected' | 'revoked') {
+    setBusy(true);
+    setError(null);
+    try {
+      const updated = await adminUpdateReferralStatus(password, id, status);
+      setReferrals((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+      setNotice(`Referral status updated to ${status}.`);
+    } catch (e: any) {
+      setError(e?.message || 'Could not update referral status');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function removeRef(id: string) {
+    if (!window.confirm('Delete this referral submission?')) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await adminDeleteReferral(password, id);
+      setReferrals((prev) => prev.filter((r) => r.id !== id));
+    } catch (e: any) {
+      setError(e?.message || 'Could not delete referral');
     } finally {
       setBusy(false);
     }
@@ -194,6 +228,47 @@ export default function Admin() {
           </label>
           <button className="btn primary" type="submit" disabled={busy}>Generate</button>
         </form>
+      </section>
+
+      <section className="admin-section">
+        <h2>Hybrid Referral &amp; Trial Submissions ({referrals.length})</h2>
+        <div className="code-list">
+          {referrals.length === 0 && <p className="muted">No referral submissions yet.</p>}
+          {referrals.map((ref) => (
+            <div className="code-row" key={ref.id}>
+              <div className="code-main">
+                <strong className="code-value">{ref.name} ({ref.contact})</strong>
+                <span className="badge free">Code: {ref.referralCode}</span>
+                <span className={`badge ${ref.status === 'approved' || ref.status === 'trial' ? 'active' : ref.status === 'pending' ? 'free' : 'blocked'}`}>
+                  {ref.status.toUpperCase()}
+                </span>
+              </div>
+              <div className="code-meta">
+                Device: {ref.deviceId} · Created: {new Date(ref.createdAt).toLocaleString()}
+                {ref.expiresAt ? ` · Expires: ${new Date(ref.expiresAt).toLocaleString()}` : ''}
+                {ref.lastActiveAt ? ` · Last active: ${new Date(ref.lastActiveAt).toLocaleString()}` : ''}
+              </div>
+              <div className="code-actions">
+                {ref.status !== 'approved' && (
+                  <button className="btn primary" onClick={() => void updateRefStatus(ref.id, 'approved')} disabled={busy}>
+                    Approve
+                  </button>
+                )}
+                {ref.status !== 'rejected' && (
+                  <button className="btn secondary" onClick={() => void updateRefStatus(ref.id, 'rejected')} disabled={busy}>
+                    Reject
+                  </button>
+                )}
+                {ref.status !== 'revoked' && (
+                  <button className="btn danger" onClick={() => void updateRefStatus(ref.id, 'revoked')} disabled={busy}>
+                    Revoke
+                  </button>
+                )}
+                <button className="btn danger" onClick={() => void removeRef(ref.id)} disabled={busy}>Delete</button>
+              </div>
+            </div>
+          ))}
+        </div>
       </section>
 
       <section className="admin-section">
