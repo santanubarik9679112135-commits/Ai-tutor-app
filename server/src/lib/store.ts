@@ -19,6 +19,7 @@ export type AccessCode = {
 export type StoreData = {
   price: number;
   upiId: string;
+  validity: Validity;
   codes: AccessCode[];
 };
 
@@ -30,6 +31,7 @@ const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const DEFAULT_STORE: StoreData = {
   price: 0,
   upiId: process.env.BESTIE_UPI_ID || 'santanubarik@ybl',
+  validity: '7d',
   codes: [],
 };
 
@@ -42,6 +44,10 @@ async function load(): Promise<StoreData> {
     return {
       price: typeof parsed.price === 'number' && Number.isFinite(parsed.price) ? parsed.price : DEFAULT_STORE.price,
       upiId: typeof parsed.upiId === 'string' && parsed.upiId ? parsed.upiId : DEFAULT_STORE.upiId,
+      validity:
+        parsed.validity === '1d' || parsed.validity === '7d' || parsed.validity === '30d' || parsed.validity === 'lifetime'
+          ? parsed.validity
+          : DEFAULT_STORE.validity,
       codes: Array.isArray(parsed.codes) ? (parsed.codes as AccessCode[]) : [],
     };
   } catch {
@@ -72,11 +78,11 @@ export function priceLabel(price: number): string {
 }
 
 export async function publicConfig() {
-  const { price, upiId } = await load();
-  return { price, upiId, priceLabel: priceLabel(price) };
+  const { price, upiId, validity } = await load();
+  return { price, upiId, priceLabel: priceLabel(price), validity };
 }
 
-export async function updateConfig(input: { price?: unknown; upiId?: unknown }) {
+export async function updateConfig(input: { price?: unknown; upiId?: unknown; validity?: unknown }) {
   return mutate((data) => {
     if (input.price !== undefined) {
       const price = Number(input.price);
@@ -88,12 +94,18 @@ export async function updateConfig(input: { price?: unknown; upiId?: unknown }) 
       if (!upiId || upiId.length > 120) throw new Error('UPI ID must be 1-120 characters');
       data.upiId = upiId;
     }
+    if (input.validity !== undefined) {
+      const v = input.validity;
+      if (v === '1d' || v === '7d' || v === '30d' || v === 'lifetime') {
+        data.validity = v;
+      }
+    }
     return publicConfigFrom(data);
   });
 }
 
 function publicConfigFrom(data: StoreData) {
-  return { price: data.price, upiId: data.upiId, priceLabel: priceLabel(data.price) };
+  return { price: data.price, upiId: data.upiId, priceLabel: priceLabel(data.price), validity: data.validity };
 }
 
 function daysFromNow(days: number): string {
@@ -133,6 +145,61 @@ export async function generateCode(input: { validity?: unknown; paid?: unknown }
   });
 }
 
+export async function submitUtr(rawUtr: string): Promise<AccessCode> {
+  const utr = rawUtr.trim();
+  if (!/^\d{12}$/.test(utr)) {
+    throw new Error('UTR number must be exactly 12 digits');
+  }
+
+  return mutate((data) => {
+    const existing = data.codes.find((c) => c.code === utr);
+    if (existing) {
+      if (existing.blocked) throw new Error('This UTR has been blocked');
+      if (existing.expiresAt && Date.parse(existing.expiresAt) <= Date.now()) {
+        throw new Error('This UTR has expired');
+      }
+      existing.lastUsedAt = new Date().toISOString();
+      return existing;
+    }
+
+    const validity = data.validity || '7d';
+    const expiresAt = validity === 'lifetime' ? null : daysFromNow(validity === '1d' ? 1 : validity === '7d' ? 7 : 30);
+
+    const code: AccessCode = {
+      id: randomBytes(6).toString('hex'),
+      code: utr,
+      paid: data.price > 0,
+      validity,
+      createdAt: new Date().toISOString(),
+      expiresAt,
+      blocked: false,
+      lastUsedAt: new Date().toISOString(),
+    };
+    data.codes.unshift(code);
+    return code;
+  });
+}
+
+export async function grantFreeAccessCode(): Promise<AccessCode> {
+  return mutate((data) => {
+    const freeCode = `FREE-${randomBytes(4).toString('hex').toUpperCase()}`;
+    const validity = data.validity || '7d';
+    const expiresAt = validity === 'lifetime' ? null : daysFromNow(validity === '1d' ? 1 : validity === '7d' ? 7 : 30);
+    const code: AccessCode = {
+      id: randomBytes(6).toString('hex'),
+      code: freeCode,
+      paid: false,
+      validity,
+      createdAt: new Date().toISOString(),
+      expiresAt,
+      blocked: false,
+      lastUsedAt: new Date().toISOString(),
+    };
+    data.codes.unshift(code);
+    return code;
+  });
+}
+
 export async function listCodes(): Promise<AccessCode[]> {
   return (await load()).codes;
 }
@@ -164,17 +231,17 @@ export function codeStatus(code: AccessCode): 'active' | 'blocked' | 'expired' {
 export async function checkCode(raw: string): Promise<{ ok: boolean; reason?: string; code?: string }> {
   const value = raw.trim().toUpperCase();
   if (!value) return { ok: false, reason: 'Enter an access code' };
-  const code = (await load()).codes.find((c) => c.code === value);
-  if (!code) return { ok: false, reason: 'Invalid access code' };
+  const code = (await load()).codes.find((c) => c.code.toUpperCase() === value);
+  if (!code) return { ok: false, reason: 'Invalid access code or UTR' };
   const status = codeStatus(code);
-  if (status === 'blocked') return { ok: false, reason: 'This access code is blocked' };
-  if (status === 'expired') return { ok: false, reason: 'This access code has expired' };
+  if (status === 'blocked') return { ok: false, reason: 'This access code / UTR is blocked' };
+  if (status === 'expired') return { ok: false, reason: 'This access code / UTR has expired' };
   return { ok: true, code: code.code };
 }
 
 export async function markUsed(raw: string): Promise<void> {
   await mutate((data) => {
-    const code = data.codes.find((c) => c.code === raw.trim().toUpperCase());
+    const code = data.codes.find((c) => c.code.toUpperCase() === raw.trim().toUpperCase());
     if (code) code.lastUsedAt = new Date().toISOString();
   });
 }

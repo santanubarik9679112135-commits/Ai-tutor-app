@@ -569,3 +569,124 @@ body {
   background: #fee2e2;
   color: #991b1b;
 }
+
+/* ---- Plan Card & Lock Screen Extras ---- */
+.plan-card {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  padding: 16px;
+  margin-bottom: 16px;
+  text-align: left;
+}
+
+.plan-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.plan-badge {
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #0f766e;
+  background: #ccfbf1;
+  padding: 3px 8px;
+  border-radius: 999px;
+}
+
+.plan-price {
+  font-size: 1.5rem;
+  color: #0f172a;
+}
+
+.plan-validity {
+  margin: 0 0 10px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #475569;
+}
+
+.plan-benefits {
+  margin: 0 0 16px;
+  padding-left: 18px;
+  font-size: 0.85rem;
+  color: #334155;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.full-btn {
+  width: 100%;
+  margin-top: 8px;
+}
+
+.paid-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.upi-box {
+  background: #fff;
+  border: 1px solid #cbd5e1;
+  border-radius: 10px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 0.85rem;
+}
+
+.upi-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.upi-pay-btn {
+  flex: 1;
+  text-align: center;
+  text-decoration: none;
+}
+
+.utr-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.utr-form label {
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.utr-form input {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font: inherit;
+  background: #fff;
+}
+
+.vip-toggle-wrap {
+  text-align: center;
+  margin: 12px 0 4px;
+}
+
+.text-btn {
+  background: transparent;
+  border: 0;
+  color: var(--accent);
+  font-weight: 600;
+  cursor: pointer;
+  font-size: 0.85rem;
+  padding: 0;
+}
+
+.text-btn:hover {
+  text-decoration: underline;
+}

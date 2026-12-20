@@ -51,6 +51,25 @@ export async function verifyAccess(code: string): Promise<{ ok: boolean; code: s
   );
 }
 
+export async function submitFreeAccess(): Promise<{ ok: boolean; code: string }> {
+  return jsonOrThrow<{ ok: boolean; code: string }>(
+    await fetch('/api/public/free-access', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+    }),
+  );
+}
+
+export async function submitUtrNumber(utr: string): Promise<{ ok: boolean; code: string }> {
+  return jsonOrThrow<{ ok: boolean; code: string }>(
+    await fetch('/api/public/submit-utr', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ utr }),
+    }),
+  );
+}
+
 export async function fetchPersonas(): Promise<PersonaCard[]> {
   return jsonOrThrow<PersonaCard[]>(await fetch('/api/personas', { headers: appHeaders() }));
 }
@@ -105,12 +124,13 @@ export async function adminUpdateConfig(
   password: string,
   price: number,
   upiId: string,
+  validity: Validity,
 ): Promise<PublicConfig> {
   return jsonOrThrow<PublicConfig>(
     await fetch('/api/admin/config', {
       method: 'PUT',
       headers: { ...adminHeaders(password), 'Content-Type': 'application/json' },
-      body: JSON.stringify({ price, upiId }),
+      body: JSON.stringify({ price, upiId, validity }),
     }),
   );
 }

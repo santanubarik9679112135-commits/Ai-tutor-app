@@ -6,6 +6,7 @@ export type PublicConfig = {
   price: number;
   upiId: string;
   priceLabel: string;
+  validity: Validity;
 };
 
 export type AccessCode = {

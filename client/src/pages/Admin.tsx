@@ -17,7 +17,7 @@ const VALIDITIES: { value: Validity; label: string }[] = [
 ];
 
 function statusOf(code: AccessCode): string {
-  if (code.blocked) return 'Blocked';
+  if (code.blocked) return 'Revoked';
   if (code.expiresAt && Date.parse(code.expiresAt) <= Date.now()) return 'Expired';
   return 'Active';
 }
@@ -26,10 +26,11 @@ export default function Admin() {
   const [password, setPassword] = useState('');
   const [authed, setAuthed] = useState(false);
   const [config, setConfig] = useState<PublicConfig | null>(null);
-  const [price, setPrice] = useState('99');
+  const [price, setPrice] = useState('0');
   const [upiId, setUpiId] = useState('');
+  const [validity, setValidity] = useState<Validity>('7d');
   const [codes, setCodes] = useState<AccessCode[]>([]);
-  const [validity, setValidity] = useState<Validity>('30d');
+  const [genValidity, setGenValidity] = useState<Validity>('30d');
   const [paid, setPaid] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -43,6 +44,7 @@ export default function Admin() {
     setConfig(nextConfig);
     setPrice(String(nextConfig.price));
     setUpiId(nextConfig.upiId);
+    setValidity(nextConfig.validity || '7d');
     setCodes(nextCodes);
   }
 
@@ -66,9 +68,9 @@ export default function Admin() {
     setError(null);
     setNotice(null);
     try {
-      const next = await adminUpdateConfig(password, Number(price), upiId);
+      const next = await adminUpdateConfig(password, Number(price), upiId, validity);
       setConfig(next);
-      setNotice('Price and UPI ID updated.');
+      setNotice('Configuration and validity updated.');
     } catch (e: any) {
       setError(e?.message || 'Could not save configuration');
     } finally {
@@ -82,9 +84,9 @@ export default function Admin() {
     setError(null);
     setNotice(null);
     try {
-      const code = await adminGenerateCode(password, validity, paid);
+      const code = await adminGenerateCode(password, genValidity, paid);
       setCodes((prev) => [code, ...prev]);
-      setNotice(`Generated ${code.code} (${paid ? 'Paid' : 'Free'}, ${validity}).`);
+      setNotice(`Generated ${code.code} (${paid ? 'Paid' : 'Free'}, ${genValidity}).`);
     } catch (e: any) {
       setError(e?.message || 'Could not generate code');
     } finally {
@@ -156,7 +158,7 @@ export default function Admin() {
       {error && <p className="error">{error}</p>}
 
       <section className="admin-section">
-        <h2>Displayed price &amp; payment</h2>
+        <h2>Subscription Price, UPI ID &amp; Default Validity</h2>
         <form onSubmit={saveConfig} className="admin-form">
           <label>
             Price in ₹ (0 shows FREE)
@@ -166,17 +168,23 @@ export default function Admin() {
             UPI ID
             <input value={upiId} onChange={(e) => setUpiId(e.target.value)} required />
           </label>
+          <label>
+            Validity Period
+            <select value={validity} onChange={(e) => setValidity(e.target.value as Validity)}>
+              {VALIDITIES.map((v) => <option key={v.value} value={v.value}>{v.label}</option>)}
+            </select>
+          </label>
           <button className="btn primary" type="submit" disabled={busy}>Save</button>
         </form>
-        <p className="muted">Live preview: <strong>{config ? config.priceLabel : '…'}</strong> · {config?.upiId}</p>
+        <p className="muted">Live preview: <strong>{config ? config.priceLabel : '…'}</strong> · {config?.upiId} · Validity: {config?.validity}</p>
       </section>
 
       <section className="admin-section">
-        <h2>Generate access code</h2>
+        <h2>Generate VIP Access Code</h2>
         <form onSubmit={generate} className="admin-form">
           <label>
             Validity
-            <select value={validity} onChange={(e) => setValidity(e.target.value as Validity)}>
+            <select value={genValidity} onChange={(e) => setGenValidity(e.target.value as Validity)}>
               {VALIDITIES.map((v) => <option key={v.value} value={v.value}>{v.label}</option>)}
             </select>
           </label>
@@ -189,14 +197,14 @@ export default function Admin() {
       </section>
 
       <section className="admin-section">
-        <h2>Access codes ({codes.length})</h2>
+        <h2>Access Codes &amp; UTR Submissions ({codes.length})</h2>
         <div className="code-list">
-          {codes.length === 0 && <p className="muted">No codes yet.</p>}
+          {codes.length === 0 && <p className="muted">No codes or UTR logs yet.</p>}
           {codes.map((code) => (
             <div className="code-row" key={code.id}>
               <div className="code-main">
                 <strong className="code-value">{code.code}</strong>
-                <span className={`badge ${code.paid ? 'paid' : 'free'}`}>{code.paid ? 'Paid' : 'Free'}</span>
+                <span className={`badge ${code.paid ? 'paid' : 'free'}`}>{code.paid ? 'Paid / UTR' : 'Free'}</span>
                 <span className={`badge ${statusOf(code).toLowerCase()}`}>{statusOf(code)}</span>
               </div>
               <div className="code-meta">
@@ -206,7 +214,7 @@ export default function Admin() {
               </div>
               <div className="code-actions">
                 <button className="btn secondary" onClick={() => void toggleBlock(code)} disabled={busy}>
-                  {code.blocked ? 'Unblock' : 'Block'}
+                  {code.blocked ? 'Unblock' : 'Revoke'}
                 </button>
                 <button className="btn danger" onClick={() => void remove(code)} disabled={busy}>Delete</button>
               </div>

@@ -6,10 +6,12 @@ import {
   checkCode,
   deleteCode,
   generateCode,
+  grantFreeAccessCode,
   listCodes,
   markUsed,
   publicConfig,
   setBlocked,
+  submitUtr,
   updateConfig,
 } from '../lib/store.js';
 import type { ChatMessage, LanguageMode } from '../../../shared/types.js';
@@ -83,6 +85,32 @@ apiRouter.post('/public/verify', async (req, res) => {
   }
 });
 
+apiRouter.post('/public/free-access', async (_req, res) => {
+  try {
+    const cfg = await publicConfig();
+    if (cfg.price > 0) {
+      res.status(400).json({ error: 'Subscription is not free' });
+      return;
+    }
+    const code = await grantFreeAccessCode();
+    await markUsed(code.code);
+    res.json({ ok: true, code: code.code });
+  } catch (err: any) {
+    res.status(500).json({ error: err?.message || 'Could not grant free access' });
+  }
+});
+
+apiRouter.post('/public/submit-utr', async (req, res) => {
+  try {
+    const utr = String(req.body?.utr || '');
+    const code = await submitUtr(utr);
+    await markUsed(code.code);
+    res.json({ ok: true, code: code.code });
+  } catch (err: any) {
+    res.status(400).json({ error: err?.message || 'Could not submit UTR' });
+  }
+});
+
 apiRouter.get('/admin/config', requireAdmin, async (_req, res) => {
   try {
     res.json(await publicConfig());
@@ -93,7 +121,7 @@ apiRouter.get('/admin/config', requireAdmin, async (_req, res) => {
 
 apiRouter.put('/admin/config', requireAdmin, async (req, res) => {
   try {
-    res.json(await updateConfig({ price: req.body?.price, upiId: req.body?.upiId }));
+    res.json(await updateConfig({ price: req.body?.price, upiId: req.body?.upiId, validity: req.body?.validity }));
   } catch (err: any) {
     res.status(400).json({ error: err?.message || 'Could not update configuration' });
   }

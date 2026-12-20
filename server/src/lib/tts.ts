@@ -90,30 +90,37 @@ export async function synthesize(text: string, mode: LanguageMode, personaId = '
   const cached = cache.get(key);
   if (cached) return cached;
 
-  const voice = personaId === 'girlfriend' ? 'bn-IN-TanishaaNeural' : 'bn-IN-BashkarNeural';
-
   try {
-    const dir = await mkdtemp(join(tmpdir(), `bestie-edge-tts-${randomUUID()}-`));
-    const outPath = join(dir, 'output.mp3');
-    try {
-      const tts = new EdgeTTS({
-        voice,
-        lang: 'bn-IN',
-        rate: '+15%',
-      });
-      await tts.ttsPromise(clean, outPath);
-      const audio = await readFile(outPath);
-      cache.set(key, audio);
-      if (cache.size > MAX_CACHE_ENTRIES) {
-        const oldest = cache.keys().next().value;
-        if (oldest) cache.delete(oldest);
+    const segments = segmentText(clean, mode);
+    const audioChunks: Buffer[] = [];
+    for (const seg of segments) {
+      const isEng = seg.lang === 'en';
+      const voice = isEng
+        ? (personaId === 'girlfriend' ? 'en-IN-NeerjaNeural' : 'en-IN-PrabhatNeural')
+        : (personaId === 'girlfriend' ? 'bn-IN-TanishaaNeural' : 'bn-IN-BashkarNeural');
+      const rate = isEng ? '-5%' : '+0%';
+      const lang = isEng ? 'en-IN' : 'bn-IN';
+
+      const dir = await mkdtemp(join(tmpdir(), `bestie-edge-tts-${randomUUID()}-`));
+      const outPath = join(dir, 'output.mp3');
+      try {
+        const tts = new EdgeTTS({ voice, lang, rate });
+        await tts.ttsPromise(seg.text, outPath);
+        const chunk = await readFile(outPath);
+        audioChunks.push(chunk);
+      } finally {
+        await rm(dir, { recursive: true, force: true });
       }
-      return audio;
-    } finally {
-      await rm(dir, { recursive: true, force: true });
     }
+    const audio = Buffer.concat(audioChunks);
+    cache.set(key, audio);
+    if (cache.size > MAX_CACHE_ENTRIES) {
+      const oldest = cache.keys().next().value;
+      if (oldest) cache.delete(oldest);
+    }
+    return audio;
   } catch (edgeErr) {
-    console.warn('Edge TTS failed, falling back to google-tts-api:', edgeErr);
+    console.warn('Edge TTS multi-segment failed, falling back to google-tts-api:', edgeErr);
   }
 
   const chunks: Buffer[] = [];

@@ -24,11 +24,13 @@ const MODE_RULES: Record<LanguageMode, string> = {
     'If the user speaks or writes Bengali (Bengali script OR Romanized Banglish), your ONLY reply MUST be in clear English; use no Bengali script and no Banglish. ' +
     'If the user speaks or writes English, your ONLY reply MUST be in clear Bengali script; use no English. ' +
     'The entire reply must be in exactly one language: English for Bengali/Banglish input, Bengali script for English input. ' +
+    'MENTOR RULE: If the user makes any grammar or sentence mistake, gently begin your reply with "✅ Better way: [corrected sentence]" followed by a short Bengali explanation, then reply naturally. ' +
     UNDERSTAND +
     'Read and explain pictures in that opposite reply language.',
   english:
     UNDERSTAND +
     'reply STRICTLY in English only. No Bengali, no Banglish, no Hindi, no other language. ' +
+    'MENTOR RULE: If the user makes any grammar or sentence mistake, gently begin your reply with "✅ Better way: [corrected sentence]" followed by a short, polite Indian English explanation, then reply naturally. ' +
     'Read and explain pictures, diagrams and questions in English.',
   hindi:
     UNDERSTAND +
