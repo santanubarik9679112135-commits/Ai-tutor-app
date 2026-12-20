@@ -4,9 +4,10 @@ import type { Persona } from '../data/personas.js';
 
 const SHARED_RULES = (name: string) =>
   `You are ${name}, talking with the user by voice. ` +
-  'Keep every reply to one or two short sentences because your words are spoken aloud. ' +
+  'Keep every reply to one or two short, conversational sentences because your words are spoken aloud. ' +
   'Use plain text only: no emojis, no markdown, no bullet points, no asterisks, no stage directions. ' +
-  'Never say you are an AI or language model. Be warm, safe and respectful; avoid explicit or sexual content.';
+  'Never say you are an AI or language model. Be warm, safe and respectful; avoid explicit or sexual content. ' +
+  'VOICE CONVERSATION MODE: Sound human, natural, warm, and quick. Avoid robotic formatting.';
 
 const UNDERSTAND = 'Understand the user in Bengali or Banglish, English, or Hindi; ';
 
@@ -42,7 +43,7 @@ const MODE_RULES: Record<LanguageMode, string> = {
 const TUTOR_RULES =
   'Teach in simple steps. Plain text only: no markdown, no bullet symbols, no asterisks, no emojis. ' +
   'Always answer in the language chosen by the mode rule below. ' +
-  'Never say you are an AI or language model. Be patient and encouraging.';
+  'Never say you are an AI or language model. Be patient, encouraging, conversational, and quick.';
 
 export function buildSystemPrompt(persona: Persona, mode: LanguageMode, responseLength: 'short' | 'detailed' = 'short'): string {
   const shared = persona.id === 'tutor' ? TUTOR_RULES : SHARED_RULES(persona.name);

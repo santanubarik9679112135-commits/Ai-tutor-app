@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import type { ChatMessage, LanguageMode, PersonaCard } from '../../../shared/types';
 import { fetchGreeting, fetchSpeech, submitTurn } from '../api';
 import Recorder from '../components/Recorder';
+import VoiceAssistantBar from '../components/VoiceAssistantBar';
 
 const LANGUAGES: { mode: LanguageMode; label: string }[] = [
   { mode: 'bengali', label: 'Bengali' },
@@ -235,6 +236,27 @@ export default function Chat({ persona, onBack }: { persona: PersonaCard; onBack
     }
   }
 
+  async function handleVoiceSend(text: string): Promise<string> {
+    stopSpeech();
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await submitTurn({ persona: persona.id, mode, history, responseLength, text });
+      const userMsg: ChatMessage = {
+        role: 'user',
+        content: res.transcript || text,
+      };
+      const assistantMsg: ChatMessage = { role: 'assistant', content: res.reply };
+      setHistory((prev) => [...prev, userMsg, assistantMsg]);
+      return res.reply;
+    } catch (e: any) {
+      setError(e?.message || 'Something went wrong');
+      throw e;
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function sendText() {
     const text = question.trim();
     if (!text && !pendingImage) return;
@@ -321,6 +343,8 @@ export default function Chat({ persona, onBack }: { persona: PersonaCard; onBack
         </button>
       )}
       {error && <p className="error">{error}</p>}
+
+      <VoiceAssistantBar mode={mode} onSend={handleVoiceSend} disabled={busy} />
 
       <div className="length-toggle-bar" style={{ display: 'flex', justifyContent: 'center', marginBottom: '8px' }}>
         <div className="mode-toggle" role="group" aria-label="Response Length">
