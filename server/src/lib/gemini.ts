@@ -1,5 +1,5 @@
 const BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
-const FALLBACK_CHAT_MODEL = 'gemini-3.5-flash-lite';
+const FALLBACK_MODELS = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-3.5-flash-lite', 'gemini-1.5-flash'];
 
 export function apiKey(override?: string): string {
   const key = override?.trim() || process.env.GEMINI_API_KEY;
@@ -51,15 +51,32 @@ function errorMessage(status: number, raw: string): string {
 }
 
 async function postGenerate(model: string, body: string, key: string): Promise<{ status: number; text: string }> {
-  const res = await fetch(`${BASE}/${encodeURIComponent(model)}:generateContent`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'x-goog-api-key': key,
-    },
-    body,
-  });
-  return { status: res.status, text: await res.text() };
+  try {
+    const res = await fetch(`${BASE}/${encodeURIComponent(model)}:generateContent`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-goog-api-key': key,
+      },
+      body,
+    });
+    return { status: res.status, text: await res.text() };
+  } catch (err: any) {
+    return { status: 503, text: err?.message || 'Network error' };
+  }
+}
+
+async function postGenerateWithRetry(model: string, body: string, key: string): Promise<{ status: number; text: string }> {
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const res = await postGenerate(model, body, key);
+    if (res.status === 200 || (res.status >= 200 && res.status < 300) || (res.status !== 503 && res.status !== 429)) {
+      return res;
+    }
+    if (attempt === 1) {
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+  }
+  return await postGenerate(model, body, key);
 }
 
 export async function generateContent(args: GenerateArgs): Promise<any> {
@@ -77,16 +94,32 @@ export async function generateContent(args: GenerateArgs): Promise<any> {
     ...(Object.keys(generationConfig).length ? { generationConfig } : {}),
   });
 
-  let result = await postGenerate(model, body, key);
-  if (result.status === 404 && model !== FALLBACK_CHAT_MODEL) {
-    result = await postGenerate(FALLBACK_CHAT_MODEL, body, key);
+  const modelsToTry = Array.from(new Set([model, ...FALLBACK_MODELS]));
+  let lastResult: { status: number; text: string } | null = null;
+
+  for (const m of modelsToTry) {
+    let result = await postGenerateWithRetry(m, body, key);
+    lastResult = result;
+    if (result.status >= 200 && result.status < 300) {
+      try {
+        return JSON.parse(result.text);
+      } catch {
+        // continue on parse error
+      }
+    }
+    if (result.status === 503 || result.status === 429 || result.status === 404 || result.status >= 500) {
+      await new Promise((r) => setTimeout(r, 1000));
+      continue;
+    }
+    if (result.status >= 400 && result.status < 500 && result.status !== 429) {
+      throw new Error(`Gemini ${result.status}: ${errorMessage(result.status, result.text).slice(0, 500)}`);
+    }
   }
 
-  if (result.status < 200 || result.status >= 300) {
-    throw new Error(`Gemini ${result.status}: ${errorMessage(result.status, result.text).slice(0, 500)}`);
+  if (lastResult) {
+    throw new Error(`Gemini ${lastResult.status}: ${errorMessage(lastResult.status, lastResult.text).slice(0, 500)}`);
   }
-
-  return JSON.parse(result.text);
+  throw new Error('Gemini generation failed across all fallback models');
 }
 
 export async function chatCompletion(args: GenerateArgs): Promise<string> {
