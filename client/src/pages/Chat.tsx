@@ -52,6 +52,7 @@ export default function Chat({ persona, onBack }: { persona: PersonaCard; onBack
   const [needsTap, setNeedsTap] = useState(false);
   const [question, setQuestion] = useState('');
   const [pendingImage, setPendingImage] = useState<string | null>(null);
+  const [responseLength, setResponseLength] = useState<'short' | 'detailed'>('short');
 
   const fileRef = useRef<HTMLInputElement | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
@@ -65,11 +66,19 @@ export default function Chat({ persona, onBack }: { persona: PersonaCard; onBack
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
     if (audioRef.current) {
       audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+      audioRef.current.src = '';
       audioRef.current = null;
     }
     if (audioUrlRef.current) {
       URL.revokeObjectURL(audioUrlRef.current);
       audioUrlRef.current = null;
+    }
+    try {
+      const active = (window as any).__activeRecognition;
+      if (active) active.stop();
+    } catch {
+      /* ignore */
     }
   }
 
@@ -118,7 +127,7 @@ export default function Chat({ persona, onBack }: { persona: PersonaCard; onBack
 
     void (async () => {
       try {
-        const blob = await fetchSpeech(text, modeToUse);
+        const blob = await fetchSpeech(text, modeToUse, persona.id);
         if (token !== speechToken.current) return;
         const url = URL.createObjectURL(blob);
         audioUrlRef.current = url;
@@ -155,11 +164,13 @@ export default function Chat({ persona, onBack }: { persona: PersonaCard; onBack
 
   function changeMode(next: LanguageMode) {
     if (next === mode) return;
+    stopSpeech();
     setMode(next);
     void loadGreeting(next);
   }
 
   useEffect(() => {
+    stopSpeech();
     setHistory([]);
     setGreetingText(null);
     setError(null);
@@ -167,7 +178,6 @@ export default function Chat({ persona, onBack }: { persona: PersonaCard; onBack
     setQuestion('');
     setPendingImage(null);
     setMode('bengali');
-    stopSpeech();
     void loadGreeting('bengali');
     return () => stopSpeech();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -201,12 +211,13 @@ export default function Chat({ persona, onBack }: { persona: PersonaCard; onBack
     return () => window.removeEventListener('paste', onPaste);
   }, [busy]);
 
-  async function sendTurn(opts: { audio?: Blob; text?: string; imageDataUrl?: string }) {
+  async function sendTurn(opts: { text?: string; imageDataUrl?: string }) {
     if (busy) return;
+    stopSpeech();
     setBusy(true);
     setError(null);
     try {
-      const res = await submitTurn({ persona: persona.id, mode, history, ...opts });
+      const res = await submitTurn({ persona: persona.id, mode, history, responseLength, ...opts });
       const userMsg: ChatMessage = {
         role: 'user',
         content: res.transcript || opts.text || '',
@@ -231,10 +242,10 @@ export default function Chat({ persona, onBack }: { persona: PersonaCard; onBack
     void sendTurn({ text: text || defaultPrompt, imageDataUrl: pendingImage || undefined });
   }
 
-  function onAudio(blob: Blob) {
+  function onTranscript(text: string) {
+    if (!text.trim()) return;
     void sendTurn({
-      audio: blob,
-      text: question.trim() || undefined,
+      text: text.trim() + (question.trim() ? ` ${question.trim()}` : ''),
       imageDataUrl: pendingImage || undefined,
     });
   }
@@ -256,10 +267,15 @@ export default function Chat({ persona, onBack }: { persona: PersonaCard; onBack
     void loadGreeting(mode);
   }
 
+  function handleBack() {
+    stopSpeech();
+    onBack();
+  }
+
   return (
     <main className="page chat" style={{ ['--accent' as string]: persona.accentColor }}>
       <header className="chat-header">
-        <button className="back" onClick={onBack} aria-label="Back">
+        <button className="back" onClick={handleBack} aria-label="Back">
           ←
         </button>
         <img src={persona.avatar} alt={persona.name} className="chat-avatar" />
@@ -306,8 +322,25 @@ export default function Chat({ persona, onBack }: { persona: PersonaCard; onBack
       )}
       {error && <p className="error">{error}</p>}
 
+      <div className="length-toggle-bar" style={{ display: 'flex', justifyContent: 'center', marginBottom: '8px' }}>
+        <div className="mode-toggle" role="group" aria-label="Response Length">
+          <button
+            className={responseLength === 'short' ? 'active' : ''}
+            onClick={() => setResponseLength('short')}
+          >
+            ⚡ Short / Direct
+          </button>
+          <button
+            className={responseLength === 'detailed' ? 'active' : ''}
+            onClick={() => setResponseLength('detailed')}
+          >
+            📖 Detailed
+          </button>
+        </div>
+      </div>
+
       <footer className="composer">
-        <Recorder disabled={busy} onAudio={onAudio} />
+        <Recorder disabled={busy} mode={mode} onTranscript={onTranscript} />
         {pendingImage && (
           <div className="pending-image">
             <img src={pendingImage} alt="selected picture" />

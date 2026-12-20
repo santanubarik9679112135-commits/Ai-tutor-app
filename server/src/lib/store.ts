@@ -28,8 +28,8 @@ const FILE = process.env.BESTIE_DATA_FILE
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const DEFAULT_STORE: StoreData = {
-  price: 99,
-  upiId: process.env.BESTIE_UPI_ID || 'your-upi-id@upi',
+  price: 0,
+  upiId: process.env.BESTIE_UPI_ID || 'santanubarik@ybl',
   codes: [],
 };
 

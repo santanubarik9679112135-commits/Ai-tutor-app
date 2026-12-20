@@ -61,11 +61,11 @@ export async function fetchGreeting(persona: string, mode: LanguageMode): Promis
   );
 }
 
-export async function fetchSpeech(text: string, mode: LanguageMode): Promise<Blob> {
+export async function fetchSpeech(text: string, mode: LanguageMode, persona: string): Promise<Blob> {
   const res = await fetch('/api/speak', {
     method: 'POST',
     headers: { ...appHeaders(), 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text, mode }),
+    body: JSON.stringify({ text, mode, persona }),
   });
   if (!res.ok) {
     let message = `Speech failed (${res.status})`;
@@ -86,17 +86,15 @@ export async function submitTurn(params: {
   history: ChatMessage[];
   text?: string;
   imageDataUrl?: string;
-  audio?: Blob;
+  responseLength?: 'short' | 'detailed';
 }): Promise<TurnResponse> {
-  const form = new FormData();
-  form.append('persona', params.persona);
-  form.append('mode', params.mode);
-  form.append('history', JSON.stringify(params.history));
-  if (params.text) form.append('text', params.text);
-  if (params.imageDataUrl) form.append('imageDataUrl', params.imageDataUrl);
-  if (params.audio) form.append('audio', params.audio, 'recording.webm');
-
-  return jsonOrThrow<TurnResponse>(await fetch('/api/turn', { method: 'POST', headers: appHeaders(), body: form }));
+  return jsonOrThrow<TurnResponse>(
+    await fetch('/api/turn', {
+      method: 'POST',
+      headers: { ...appHeaders(), 'Content-Type': 'application/json' },
+      body: JSON.stringify(params),
+    }),
+  );
 }
 
 export async function adminFetchConfig(password: string): Promise<PublicConfig> {

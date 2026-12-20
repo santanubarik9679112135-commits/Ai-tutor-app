@@ -1,14 +1,5 @@
 import { Router, type NextFunction, type Request, type Response } from 'express';
-import multer from 'multer';
-import { mkdir, writeFile, readFile, unlink } from 'node:fs/promises';
-import { join } from 'node:path';
-import { randomUUID } from 'node:crypto';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
-import { fileURLToPath } from 'node:url';
-import ffmpegPath from 'ffmpeg-static';
 import { getPersona, personaCards } from '../data/personas.js';
-import { transcribe } from '../lib/stt.js';
 import { generateReply } from '../lib/chat.js';
 import { synthesize } from '../lib/tts.js';
 import {
@@ -22,55 +13,6 @@ import {
   updateConfig,
 } from '../lib/store.js';
 import type { ChatMessage, LanguageMode } from '../../../shared/types.js';
-
-const execFileAsync = promisify(execFile);
-const upload = multer({
-  storage: multer.memoryStorage(),
-  limits: { fileSize: 25 * 1024 * 1024, fieldSize: 12 * 1024 * 1024 },
-});
-
-const TMP = fileURLToPath(new URL('../../../.tmp/', import.meta.url));
-
-function extFor(mimetype: string): string {
-  if (mimetype.includes('wav')) return 'wav';
-  if (mimetype.includes('mp4') || mimetype.includes('m4a')) return 'm4a';
-  if (mimetype.includes('ogg')) return 'ogg';
-  if (mimetype.includes('mpeg') || mimetype.includes('mp3')) return 'mp3';
-  return 'webm';
-}
-
-async function toWav(buffer: Buffer, mimetype: string): Promise<Buffer> {
-  if (!ffmpegPath) {
-    throw new Error('ffmpeg-static binary is unavailable; reinstall dependencies');
-  }
-  await mkdir(TMP, { recursive: true });
-  const id = randomUUID();
-  const inPath = join(TMP, `${id}.${extFor(mimetype)}`);
-  const outPath = join(TMP, `${id}.wav`);
-  await writeFile(inPath, buffer);
-  try {
-    await execFileAsync(ffmpegPath, [
-      '-y',
-      '-loglevel',
-      'error',
-      '-i',
-      inPath,
-      '-ac',
-      '1',
-      '-ar',
-      '16000',
-      '-c:a',
-      'pcm_s16le',
-      outPath,
-    ]);
-    return await readFile(outPath);
-  } catch (err: any) {
-    throw new Error(`Audio conversion failed: ${err?.message || err}`);
-  } finally {
-    unlink(inPath).catch(() => {});
-    unlink(outPath).catch(() => {});
-  }
-}
 
 function parseMode(v: unknown): LanguageMode {
   if (v === 'bengali' || v === 'banglish' || v === 'english' || v === 'hindi') return v;
@@ -243,7 +185,8 @@ apiRouter.post('/speak', async (req, res) => {
       return;
     }
     const mode = parseMode(req.body?.mode);
-    const audio = await synthesize(text, mode);
+    const persona = String(req.body?.persona || 'girlfriend');
+    const audio = await synthesize(text, mode, persona);
     res.setHeader('Content-Type', 'audio/mpeg');
     res.send(audio);
   } catch (err: any) {
@@ -252,7 +195,7 @@ apiRouter.post('/speak', async (req, res) => {
   }
 });
 
-apiRouter.post('/turn', upload.single('audio'), async (req, res) => {
+apiRouter.post('/turn', async (req, res) => {
   try {
     const persona = getPersona(String(req.body?.persona || ''));
     if (!persona) {
@@ -261,6 +204,7 @@ apiRouter.post('/turn', upload.single('audio'), async (req, res) => {
     }
 
     const mode = parseMode(req.body?.mode);
+    const responseLength = req.body?.responseLength === 'detailed' ? 'detailed' : 'short';
     let history: ChatMessage[] = [];
     try {
       history = sanitizeHistory(JSON.parse(String(req.body?.history || '[]')));
@@ -268,22 +212,16 @@ apiRouter.post('/turn', upload.single('audio'), async (req, res) => {
       history = [];
     }
 
-    let userText = String(req.body?.text || '').trim();
+    const userText = String(req.body?.text || '').trim();
     const rawImage = typeof req.body?.imageDataUrl === 'string' ? req.body.imageDataUrl : '';
     const imageDataUrl = rawImage.startsWith('data:image/') ? rawImage : undefined;
-
-    if (req.file?.buffer?.length) {
-      const wav = await toWav(req.file.buffer, req.file.mimetype);
-      const transcript = await transcribe(wav.toString('base64'), undefined, userKey(req));
-      if (transcript) userText = transcript;
-    }
 
     if (!userText && !imageDataUrl) {
       res.status(400).json({ error: 'Nothing to respond to. Please speak or add an image.' });
       return;
     }
 
-    const reply = await generateReply({ persona, mode, history, userText, imageDataUrl, apiKey: userKey(req) });
+    const reply = await generateReply({ persona, mode, history, userText, imageDataUrl, responseLength, apiKey: userKey(req) });
 
     res.json({
       transcript: userText,

@@ -1,41 +1,75 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
+import type { LanguageMode } from '../../../shared/types';
 
 export default function Recorder({
   disabled,
-  onAudio,
+  mode,
+  onTranscript,
 }: {
   disabled?: boolean;
-  onAudio: (blob: Blob) => void;
+  mode: LanguageMode;
+  onTranscript: (text: string) => void;
 }) {
   const [recording, setRecording] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const recRef = useRef<MediaRecorder | null>(null);
-  const chunksRef = useRef<Blob[]>([]);
 
-  async function start() {
+  function getSpeechLang(m: LanguageMode): string {
+    if (m === 'english') return 'en-US';
+    if (m === 'hindi') return 'hi-IN';
+    return 'bn-IN';
+  }
+
+  function start() {
     setErr(null);
+    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      setErr('Speech recognition not supported in this browser. Please use Chrome or Edge.');
+      return;
+    }
+
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const mr = new MediaRecorder(stream);
-      chunksRef.current = [];
-      mr.ondataavailable = (e) => {
-        if (e.data.size) chunksRef.current.push(e.data);
+      const recognition = new SpeechRecognition();
+      recognition.lang = getSpeechLang(mode);
+      recognition.continuous = false;
+      recognition.interimResults = false;
+
+      recognition.onstart = () => {
+        setRecording(true);
       };
-      mr.onstop = () => {
-        stream.getTracks().forEach((t) => t.stop());
-        const blob = new Blob(chunksRef.current, { type: mr.mimeType || 'audio/webm' });
-        if (blob.size > 0) onAudio(blob);
+
+      recognition.onresult = (e: any) => {
+        const text = e.results[0]?.[0]?.transcript;
+        if (text) {
+          onTranscript(text);
+        }
       };
-      mr.start();
-      recRef.current = mr;
-      setRecording(true);
+
+      recognition.onerror = (e: any) => {
+        setErr('Voice recognition error: ' + (e?.error || e?.message || 'unknown'));
+        setRecording(false);
+      };
+
+      recognition.onend = () => {
+        setRecording(false);
+      };
+
+      recognition.start();
+      (window as any).__activeRecognition = recognition;
     } catch (e: any) {
       setErr('Microphone access failed: ' + (e?.message || e));
+      setRecording(false);
     }
   }
 
   function stop() {
-    recRef.current?.stop();
+    try {
+      const active = (window as any).__activeRecognition;
+      if (active) {
+        active.stop();
+      }
+    } catch {
+      /* ignore */
+    }
     setRecording(false);
   }
 

@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import type { LanguageMode } from '../../../shared/types.js';
+import { EdgeTTS } from 'node-edge-tts';
 
 type TtsLang = 'bn' | 'en' | 'hi';
 
@@ -81,13 +82,39 @@ export function segmentText(text: string, mode: LanguageMode): { text: string; l
   return segments.length ? segments : [{ text, lang: 'en' }];
 }
 
-export async function synthesize(text: string, mode: LanguageMode): Promise<Buffer> {
+export async function synthesize(text: string, mode: LanguageMode, personaId = 'girlfriend'): Promise<Buffer> {
   const clean = text.replace(/\s+/g, ' ').trim();
   if (!clean) throw new Error('Nothing to speak');
 
-  const key = `${mode}:${clean}`;
+  const key = `${personaId}:${mode}:${clean}`;
   const cached = cache.get(key);
   if (cached) return cached;
+
+  const voice = personaId === 'girlfriend' ? 'bn-IN-TanishaaNeural' : 'bn-IN-BashkarNeural';
+
+  try {
+    const dir = await mkdtemp(join(tmpdir(), `bestie-edge-tts-${randomUUID()}-`));
+    const outPath = join(dir, 'output.mp3');
+    try {
+      const tts = new EdgeTTS({
+        voice,
+        lang: 'bn-IN',
+        rate: '+15%',
+      });
+      await tts.ttsPromise(clean, outPath);
+      const audio = await readFile(outPath);
+      cache.set(key, audio);
+      if (cache.size > MAX_CACHE_ENTRIES) {
+        const oldest = cache.keys().next().value;
+        if (oldest) cache.delete(oldest);
+      }
+      return audio;
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  } catch (edgeErr) {
+    console.warn('Edge TTS failed, falling back to google-tts-api:', edgeErr);
+  }
 
   const chunks: Buffer[] = [];
   for (const segment of segmentText(clean, mode)) {
