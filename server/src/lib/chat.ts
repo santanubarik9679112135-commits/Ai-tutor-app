@@ -9,6 +9,9 @@ const SHARED_RULES = (name: string) =>
   'Never say you are an AI or language model. Be warm, safe and respectful; avoid explicit or sexual content. ' +
   'VOICE CONVERSATION MODE: Sound human, natural, warm, and quick. Avoid robotic formatting.';
 
+const BENGALI_UNICODE_RULE =
+  'BENGALI UNICODE & NATURAL CONVERSATION RULE: Whenever speaking or writing in Bengali, always use clean, natural, grammatically correct standard Bengali script in proper Unicode (e.g. বাংলা, কেমন আছেন, ধন্যবাদ). Never output garbled, broken, or misrendered characters. Ensure natural, warm conversational tone.';
+
 const FLEXIBLE_LANGUAGE_RULES =
   'FLEXIBLE LANGUAGE & SPOKEN ENGLISH COACH BEHAVIOR: ' +
   'Even if a specific language tab is selected, do NOT rigidly force replies into that single language if the user expresses intent to speak in English, practice Spoken English, translate, or have a mixed Bengali-English conversation. ' +
@@ -47,7 +50,7 @@ export function buildSystemPrompt(persona: Persona, mode: LanguageMode, response
   const lengthInstruction = responseLength === 'short'
     ? 'CRITICAL LENGTH RULE: Give the exact final answer and shortcut in 1-2 lines immediately. No lengthy algebra, no step-by-step let x equations, no preamble.'
     : 'Provide a clear, detailed step-by-step explanation.';
-  return [persona.personality, shared, MODE_RULES[mode], FLEXIBLE_LANGUAGE_RULES, lengthInstruction].filter(Boolean).join(' ');
+  return [persona.personality, shared, MODE_RULES[mode], BENGALI_UNICODE_RULE, FLEXIBLE_LANGUAGE_RULES, lengthInstruction].filter(Boolean).join(' ');
 }
 
 function userParts(text: string, imageDataUrl?: string): Part[] {
