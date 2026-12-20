@@ -61,19 +61,19 @@ export async function submitFreeAccess(): Promise<{ ok: boolean; code: string }>
   );
 }
 
-export async function submitUtrNumber(utr: string): Promise<{ ok: boolean; code: string }> {
+export async function submitUtrNumber(utr: string, name: string, phone: string): Promise<{ ok: boolean; code: string }> {
   return jsonOrThrow<{ ok: boolean; code: string }>(
     await fetch('/api/public/submit-utr', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ utr }),
+      body: JSON.stringify({ utr, name, phone }),
     }),
   );
 }
 
 export async function submitReferral(params: {
   name: string;
-  contact: string;
+  phone: string;
   referralCode: string;
 }): Promise<{ status: 'trial' | 'pending'; message: string; code: string }> {
   return jsonOrThrow<{ status: 'trial' | 'pending'; message: string; code: string }>(

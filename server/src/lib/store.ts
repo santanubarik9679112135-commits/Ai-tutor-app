@@ -15,6 +15,8 @@ export type AccessCode = {
   expiresAt: string | null;
   blocked: boolean;
   lastUsedAt: string | null;
+  name?: string;
+  phone?: string;
 };
 
 export type StoreData = {
@@ -149,11 +151,15 @@ export async function generateCode(input: { validity?: unknown; paid?: unknown }
   });
 }
 
-export async function submitUtr(rawUtr: string): Promise<AccessCode> {
+export async function submitUtr(rawUtr: string, name: string, phone: string): Promise<AccessCode> {
   const utr = rawUtr.trim();
   if (!/^\d{12}$/.test(utr)) {
     throw new Error('UTR number must be exactly 12 digits');
   }
+  const cleanName = String(name || '').trim();
+  const cleanPhone = String(phone || '').trim();
+  if (!cleanName) throw new Error('Please enter your name');
+  if (!cleanPhone) throw new Error('Please enter your phone number');
 
   return mutate((data) => {
     const existing = data.codes.find((c) => c.code === utr);
@@ -163,6 +169,8 @@ export async function submitUtr(rawUtr: string): Promise<AccessCode> {
         throw new Error('This UTR has expired');
       }
       existing.lastUsedAt = new Date().toISOString();
+      existing.name = cleanName;
+      existing.phone = cleanPhone;
       return existing;
     }
 
@@ -172,12 +180,14 @@ export async function submitUtr(rawUtr: string): Promise<AccessCode> {
     const code: AccessCode = {
       id: randomBytes(6).toString('hex'),
       code: utr,
-      paid: data.price > 0,
+      paid: true,
       validity,
       createdAt: new Date().toISOString(),
       expiresAt,
       blocked: false,
       lastUsedAt: new Date().toISOString(),
+      name: cleanName,
+      phone: cleanPhone,
     };
     data.codes.unshift(code);
     return code;
@@ -206,51 +216,37 @@ export async function grantFreeAccessCode(): Promise<AccessCode> {
 
 export async function submitReferral(input: {
   name: string;
-  contact: string;
+  phone: string;
   referralCode: string;
   deviceId?: string;
   userAgent?: string;
 }): Promise<{ status: 'trial' | 'pending'; message: string; code: string }> {
   const name = String(input.name || '').trim();
-  const contact = String(input.contact || '').trim();
+  const phone = String(input.phone || '').trim();
   const referralCode = String(input.referralCode || '').trim().toUpperCase();
   const deviceId = String(input.deviceId || 'device-' + randomBytes(4).toString('hex')).trim();
   const userAgent = String(input.userAgent || '').trim();
 
   if (!name) throw new Error('Please enter your name');
-  if (!contact) throw new Error('Please enter your phone or email');
-  if (!referralCode) throw new Error('Please enter a referral code');
+  if (!phone) throw new Error('Please enter your phone number');
+  if (!referralCode) throw new Error('Please enter a VIP referral code');
 
   return mutate((data) => {
     const validCode = data.codes.find((c) => c.code.toUpperCase() === referralCode);
     if (!validCode) {
-      throw new Error('Invalid referral code');
+      throw new Error('Invalid VIP referral code');
     }
 
-    let existing = data.referrals.find((r) => r.deviceId === deviceId && r.referralCode === referralCode);
-    if (existing) {
-      existing.lastActiveAt = new Date().toISOString();
-      if (existing.status === 'approved' || (existing.status === 'trial' && (!existing.expiresAt || Date.parse(existing.expiresAt) > Date.now()))) {
-        return { status: 'trial', message: 'Access active', code: referralCode };
-      }
-      if (existing.status === 'pending') {
-        return { status: 'pending', message: 'Pending Admin Approval', code: referralCode };
-      }
-    }
-
-    const otherDevices = data.referrals.filter((r) => r.referralCode === referralCode && r.status !== 'rejected' && r.status !== 'revoked');
-    const isFirstDevice = otherDevices.length === 0;
-
-    const status = isFirstDevice ? 'trial' : 'pending';
-    const expiresAt = isFirstDevice ? new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() : null;
+    // Each device submission for VIP referral gets 24h temporary access, logged in referrals for admin approval
+    const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
 
     const submission: ReferralSubmission = {
       id: randomBytes(6).toString('hex'),
       name,
-      contact,
+      contact: phone,
       referralCode,
       deviceId,
-      status,
+      status: 'trial', // 24-hour temporary access until admin approves
       createdAt: new Date().toISOString(),
       expiresAt,
       lastActiveAt: new Date().toISOString(),
@@ -259,11 +255,11 @@ export async function submitReferral(input: {
 
     data.referrals.unshift(submission);
 
-    if (isFirstDevice) {
-      return { status: 'trial', message: 'Immediate 24-hour trial granted!', code: referralCode };
-    } else {
-      return { status: 'pending', message: 'Submitted! Reshared device is pending admin approval.', code: referralCode };
-    }
+    return {
+      status: 'trial',
+      message: 'VIP referral accepted! 24-hour temporary access granted pending admin review.',
+      code: referralCode,
+    };
   });
 }
 
@@ -277,7 +273,7 @@ export async function updateReferralStatus(id: string, status: 'approved' | 'rej
     if (!ref) return null;
     ref.status = status;
     if (status === 'approved') {
-      ref.expiresAt = daysFromNow(30); // 30 days full approval
+      ref.expiresAt = daysFromNow(30);
     }
     return ref;
   });
@@ -336,15 +332,15 @@ export async function checkCode(raw: string): Promise<{ ok: boolean; reason?: st
   const referral = store.referrals.find((r) => r.referralCode === value && (r.status === 'approved' || r.status === 'trial'));
   if (referral) {
     if (referral.status === 'revoked' || referral.status === 'rejected') {
-      return { ok: false, reason: 'Referral access was revoked or rejected' };
+      return { ok: false, reason: 'VIP referral access was revoked or rejected' };
     }
     if (referral.expiresAt && Date.parse(referral.expiresAt) <= Date.now()) {
-      return { ok: false, reason: 'Your 24-hour trial has expired. Please upgrade or get admin approval.' };
+      return { ok: false, reason: 'Your 24-hour temporary trial has expired. Please await admin approval or upgrade.' };
     }
     return { ok: true, code: referral.referralCode };
   }
 
-  return { ok: false, reason: 'Invalid access code or referral code' };
+  return { ok: false, reason: 'Invalid access code or VIP referral code' };
 }
 
 export async function markUsed(raw: string): Promise<void> {

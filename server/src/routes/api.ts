@@ -106,8 +106,8 @@ apiRouter.post('/public/free-access', async (_req, res) => {
 
 apiRouter.post('/public/submit-utr', async (req, res) => {
   try {
-    const utr = String(req.body?.utr || '');
-    const code = await submitUtr(utr);
+    const { utr, name, phone } = req.body || {};
+    const code = await submitUtr(utr, name, phone);
     await markUsed(code.code);
     res.json({ ok: true, code: code.code });
   } catch (err: any) {
@@ -117,16 +117,16 @@ apiRouter.post('/public/submit-utr', async (req, res) => {
 
 apiRouter.post('/public/submit-referral', async (req, res) => {
   try {
-    const { name, contact, referralCode } = req.body || {};
+    const { name, phone, referralCode } = req.body || {};
     let deviceId = req.header('x-device-id');
     if (!deviceId) {
       deviceId = 'dev-' + Math.random().toString(36).slice(2, 10);
     }
     const userAgent = req.header('user-agent') || '';
-    const result = await submitReferral({ name, contact, referralCode, deviceId, userAgent });
+    const result = await submitReferral({ name, phone, referralCode, deviceId, userAgent });
     res.json(result);
   } catch (err: any) {
-    res.status(400).json({ error: err?.message || 'Could not submit referral' });
+    res.status(400).json({ error: err?.message || 'Could not submit VIP referral' });
   }
 });
 

@@ -19,14 +19,18 @@ export default function LockScreen({
   onUnlocked: () => void;
 }) {
   const [utr, setUtr] = useState('');
+  const [utrName, setUtrName] = useState('');
+  const [utrPhone, setUtrPhone] = useState('');
+
   const [code, setCode] = useState('');
-  const [name, setName] = useState('');
-  const [contact, setContact] = useState('');
-  const [referralCode, setReferralCode] = useState('');
-  const [pendingNotice, setPendingNotice] = useState<string | null>(null);
+  const [vipName, setVipName] = useState('');
+  const [vipPhone, setVipPhone] = useState('');
+  const [vipCode, setVipCode] = useState('');
+  const [vipNotice, setVipNotice] = useState<string | null>(null);
 
   const [showUtr, setShowUtr] = useState(false);
-  const [showVip, setShowVip] = useState(false);
+  const [showVipReferral, setShowVipReferral] = useState(false);
+  const [showVipCode, setShowVipCode] = useState(false);
 
   const [userKey, setUserKeyInput] = useState(getUserKey);
   const [error, setError] = useState<string | null>(null);
@@ -53,23 +57,20 @@ export default function LockScreen({
     }
   }
 
-  async function handleReferralSubmit(event: FormEvent) {
+  async function handleVipReferralSubmit(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
     setBusy(true);
     setError(null);
-    setPendingNotice(null);
+    setVipNotice(null);
     setUserKey(userKey);
     try {
-      const res = await submitReferral({ name, contact, referralCode });
-      if (res.status === 'trial') {
-        setAccessCode(res.code);
-        onUnlocked();
-      } else {
-        setPendingNotice('🎉 Referral submitted successfully! First device gets an immediate 24-hour trial. Reshared or second devices remain Pending Admin Approval.');
-      }
+      const res = await submitReferral({ name: vipName, phone: vipPhone, referralCode: vipCode });
+      setAccessCode(res.code);
+      setVipNotice('🎉 VIP referral registered! 24-hour temporary access granted. Awaiting admin approval in /admin.');
+      onUnlocked();
     } catch (e: any) {
-      setError(e?.message || 'Could not submit referral');
+      setError(e?.message || 'Could not submit VIP referral');
     } finally {
       setBusy(false);
     }
@@ -86,7 +87,7 @@ export default function LockScreen({
     setError(null);
     setUserKey(userKey);
     try {
-      const res = await submitUtrNumber(utr);
+      const res = await submitUtrNumber(utr, utrName, utrPhone);
       setAccessCode(res.code);
       onUnlocked();
     } catch (e: any) {
@@ -96,7 +97,7 @@ export default function LockScreen({
     }
   }
 
-  async function handleUnlockVip(event: FormEvent) {
+  async function handleUnlockVipCode(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
     setBusy(true);
@@ -137,48 +138,16 @@ export default function LockScreen({
                 {busy ? 'Opening…' : '🚀 Start Free Access Now'}
               </button>
             ) : (
-              <div className="paid-section">
-                {/* Referral Access Flow */}
-                <div className="referral-box" style={{ background: '#fff', padding: '12px', borderRadius: '10px', border: '1px solid #cbd5e1' }}>
-                  <h3 style={{ margin: '0 0 6px', fontSize: '0.95rem' }}>Hybrid Referral Access</h3>
-                  <p className="small muted" style={{ margin: '0 0 10px', fontSize: '0.8rem' }}>First device using a referral code gets an immediate 24h trial. Reshared devices require admin approval.</p>
-                  <form onSubmit={handleReferralSubmit} className="referral-form" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                    <input
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                      placeholder="Your Full Name"
-                      required
-                    />
-                    <input
-                      value={contact}
-                      onChange={(e) => setContact(e.target.value)}
-                      placeholder="Phone or Email"
-                      required
-                    />
-                    <input
-                      value={referralCode}
-                      onChange={(e) => setReferralCode(e.target.value.toUpperCase())}
-                      placeholder="Referral Code (e.g. ABCD-1234)"
-                      required
-                    />
-                    <button className="btn primary full-btn" type="submit" disabled={busy}>
-                      {busy ? 'Verifying…' : 'Get 24h Trial / Submit Referral'}
-                    </button>
-                  </form>
-                  {pendingNotice && <p className="notice" style={{ marginTop: '10px', fontSize: '0.85rem' }}>{pendingNotice}</p>}
-                </div>
-
-                <hr style={{ margin: '14px 0', border: '0', borderTop: '1px solid #e2e8f0' }} />
-
-                {/* Direct UPI / UTR Unlock */}
-                <div className="upi-toggle-wrap">
-                  <button type="button" className="text-btn" onClick={() => setShowUtr(!showUtr)}>
-                    {showUtr ? 'Hide Direct UPI / UTR Payment' : 'Or Pay Instantly via UPI (Instant Access)'}
+              <div className="paid-section" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                {/* Standard Paid Checkout (Name + Phone + UTR) */}
+                <div className="checkout-toggle-wrap">
+                  <button type="button" className="btn primary full-btn" onClick={() => setShowUtr(!showUtr)}>
+                    {showUtr ? 'Hide Standard Paid Checkout' : `💳 Pay ₹${config.price} & Unlock Instantly`}
                   </button>
                 </div>
 
                 {showUtr && (
-                  <div className="upi-section-wrap" style={{ marginTop: '10px' }}>
+                  <div className="upi-section-wrap" style={{ background: '#fff', padding: '12px', borderRadius: '10px', border: '1px solid #cbd5e1' }}>
                     <div className="upi-box">
                       <span>Pay exactly <strong>₹{config.price}</strong> via any UPI App</span>
                       <div className="upi-actions">
@@ -195,8 +164,20 @@ export default function LockScreen({
                       </div>
                     </div>
 
-                    <form onSubmit={handleUnlockUtr} className="utr-form" style={{ marginTop: '10px' }}>
-                      <label htmlFor="utr-input">Enter 12-Digit UPI Ref / UTR Number:</label>
+                    <form onSubmit={handleUnlockUtr} className="utr-form" style={{ marginTop: '10px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      <input
+                        value={utrName}
+                        onChange={(e) => setUtrName(e.target.value)}
+                        placeholder="Your Full Name"
+                        required
+                      />
+                      <input
+                        value={utrPhone}
+                        onChange={(e) => setUtrPhone(e.target.value)}
+                        placeholder="Phone Number"
+                        required
+                      />
+                      <label htmlFor="utr-input" style={{ fontSize: '0.8rem', fontWeight: 600 }}>Enter 12-Digit UPI UTR Number:</label>
                       <input
                         id="utr-input"
                         value={utr}
@@ -206,9 +187,47 @@ export default function LockScreen({
                         required
                       />
                       <button className="btn primary full-btn" type="submit" disabled={busy || utr.length !== 12}>
-                        {busy ? 'Verifying UTR…' : 'Unlock Instant Access'}
+                        {busy ? 'Verifying UTR…' : 'Confirm & Unlock Instant Access'}
                       </button>
                     </form>
+                  </div>
+                )}
+
+                {/* VIP Referral Access */}
+                <div className="vip-ref-toggle-wrap">
+                  <button type="button" className="text-btn" onClick={() => setShowVipReferral(!showVipReferral)}>
+                    {showVipReferral ? 'Hide VIP Referral Access' : 'Have a VIP Referral Code (e.g. Rs 1 Access)?'}
+                  </button>
+                </div>
+
+                {showVipReferral && (
+                  <div className="referral-box" style={{ background: '#fff', padding: '12px', borderRadius: '10px', border: '1px solid #cbd5e1' }}>
+                    <h3 style={{ margin: '0 0 4px', fontSize: '0.9rem' }}>VIP Referral Access</h3>
+                    <p className="small muted" style={{ margin: '0 0 10px', fontSize: '0.8rem' }}>For codes issued by owner. Grants up to 24h temporary access until admin approves.</p>
+                    <form onSubmit={handleVipReferralSubmit} className="referral-form" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      <input
+                        value={vipName}
+                        onChange={(e) => setVipName(e.target.value)}
+                        placeholder="Your Full Name"
+                        required
+                      />
+                      <input
+                        value={vipPhone}
+                        onChange={(e) => setVipPhone(e.target.value)}
+                        placeholder="Phone Number"
+                        required
+                      />
+                      <input
+                        value={vipCode}
+                        onChange={(e) => setVipCode(e.target.value.toUpperCase())}
+                        placeholder="VIP Referral Code"
+                        required
+                      />
+                      <button className="btn secondary full-btn" type="submit" disabled={busy}>
+                        {busy ? 'Submitting…' : 'Request 24h VIP Trial'}
+                      </button>
+                    </form>
+                    {vipNotice && <p className="notice" style={{ marginTop: '8px', fontSize: '0.8rem' }}>{vipNotice}</p>}
                   </div>
                 )}
               </div>
@@ -220,14 +239,14 @@ export default function LockScreen({
           <button
             type="button"
             className="text-btn"
-            onClick={() => setShowVip(!showVip)}
+            onClick={() => setShowVipCode(!showVipCode)}
           >
-            {showVip ? 'Hide VIP Access Code' : 'Have a VIP Access Code?'}
+            {showVipCode ? 'Hide VIP Access Code' : 'Have a VIP Access Code?'}
           </button>
         </div>
 
-        {showVip && (
-          <form onSubmit={handleUnlockVip} className="lock-form vip-form">
+        {showVipCode && (
+          <form onSubmit={handleUnlockVipCode} className="lock-form vip-form">
             <label htmlFor="access-code">VIP Access Code</label>
             <input
               id="access-code"
